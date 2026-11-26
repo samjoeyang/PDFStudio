@@ -1,0 +1,5 @@
+appId: wbapp_LqcuQ3azZllhs0Rx0BPXc5
+name: PDFStudio 演示
+localDir: /Users/samjoeyang/workspace/pdf-studio/publish-110
+appType: web
+entryHtml: index.html
