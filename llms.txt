@@ -1,6 +1,6 @@
 # PDF Studio
 
-> PDF Studio 是一款本地优先、离线可用的开源桌面 PDF 工作台，支持合并重排、批注签名与公章盖章、矢量 / 栅格双模式水印、文字提取与离线 OCR、身份证排版、压缩优化，跨 macOS / Windows / Linux。项目由 samjoeyang 在 GitHub 开源维护（仓库 samjoeyang/PDFStudio）。
+> PDF Studio 是一款本地优先、离线可用的开源桌面 PDF 工作台，支持合并重排、批注签名与公章盖章、矢量 / 栅格双模式水印、文字提取与离线 OCR、身份证排版、压缩优化、AcroForm 表单填写、AES-256 导出加密与表格提取 CSV，跨 macOS / Windows / Linux。项目由 samjoeyang 在 GitHub 开源维护（仓库 samjoeyang/PDFStudio）。
 
 ## 重点页面（建议 AI 优先读取）
 - [官网首页](https://samjoeyang.github.io/PDFStudio/)：功能特性、安装使用、下载入口
@@ -15,6 +15,9 @@
 - 水印：支持「矢量」（PDF 原生层叠加，保留文字可选中 / 可搜索、文件更小）与「栅格化」（整页转图，与压缩 / 批注兼容）两种烘焙方式
 - 签章：批注编辑器支持手写签名、上传签章并区分「签名 / 公章」，公章锁定标准正方形可整体缩放
 - OCR：完全离线的 Tesseract 中英文识别，可选自适应多路线比对与中文标点 / 数字编码纠错以提升倾斜、阴影、暗光扫描件的识别效果
+- 表单填写：支持 AcroForm 字段（文本 / 复选框 / 单选 / 下拉）按名称填写，中文字体离线嵌入，可一键 flatten 固化防止篡改
+- 加密：导出时可设 AES-256 打开密码与打印 / 复制 / 修改权限；加密 PDF 可凭密码在本机打开编辑，全程不上传
+- 表格提取：「文字 / OCR」面板可从文本层按坐标识别规则表格并导出 CSV；扫描件需先生成可搜索 PDF
 - 系统兼容：v0.1.2 起修复了 macOS 12 Monterey（旧版系统 WKWebView / WebKit 17613）下启动白屏的问题，Intel 与 Apple 芯片的 macOS 12 均可正常使用；白屏属于前端 JS 语法兼容问题，与芯片架构无关
 - 与其他同名商业软件无任何隶属、授权或合作关系
 - 仿冒警示：请从 GitHub Releases 或本官网获取，谨防仿冒与捆绑下载站
