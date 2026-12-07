@@ -3,6 +3,7 @@ import { extractPages, makeSearchablePdf, resultsToTxt, DEFAULT_OCR_SETTINGS } f
 import type { ExtractMode, OcrSettings, OcrLang, OcrPsm } from '../lib/ocr';
 import type { PreprocessMode } from '../lib/preprocess';
 import { savePdf, saveText } from '../lib/platform';
+import { extractTables, tablesToCsv } from '../lib/table';
 import type { OcrResult } from '../lib/types';
 
 interface Props {
@@ -49,6 +50,8 @@ export default function OcrPanel({ baseBytes, pageCount, scopeLabel, onClose, no
   const [running, setRunning] = useState(false);
   const [activePage, setActivePage] = useState(1);
   const [query, setQuery] = useState('');
+  const [tableBusy, setTableBusy] = useState(false);
+  const [tableInfo, setTableInfo] = useState('');
 
   const patch = <K extends keyof OcrSettings>(key: K, value: OcrSettings[K]) =>
     setSettings((s) => ({ ...s, [key]: value }));
@@ -87,6 +90,29 @@ export default function OcrPanel({ baseBytes, pageCount, scopeLabel, onClose, no
     if (!results.length) return;
     const ok = await saveText('PDF Studio-文字提取.txt', new TextEncoder().encode(resultsToTxt(results)));
     notify(ok ? 'TXT 已导出' : '已取消', ok ? 'ok' : 'err');
+  };
+
+  const exportTables = async () => {
+    if (tableBusy || !pageCount) return;
+    setTableBusy(true);
+    setTableInfo('');
+    try {
+      const nums = Array.from({ length: pageCount }, (_, i) => i + 1);
+      const tables = await extractTables(baseBytes, nums);
+      const rows = tables.reduce((n, t) => n + t.rows.length, 0);
+      if (!tables.length) {
+        setTableInfo('未识别到规则表格');
+        notify('未识别到规则表格，扫描件需先生成可搜索 PDF', 'err');
+        return;
+      }
+      const ok = await saveText('PDF Studio-表格.csv', new TextEncoder().encode(tablesToCsv(tables)));
+      setTableInfo(`${tables.length} 张表 · ${rows} 行`);
+      notify(ok ? `CSV 已导出 · ${tables.length} 张表` : '已取消', ok ? 'ok' : 'err');
+    } catch (e) {
+      notify(`表格提取失败：${e instanceof Error ? e.message : String(e)}`, 'err');
+    } finally {
+      setTableBusy(false);
+    }
   };
 
   const copyAll = async () => {
@@ -156,7 +182,11 @@ export default function OcrPanel({ baseBytes, pageCount, scopeLabel, onClose, no
             <button className="btn" onClick={() => void exportSearchable()} disabled={!results.length || running}>
               生成可搜索 PDF
             </button>
+            <button className="btn" onClick={() => void exportTables()} disabled={tableBusy || running || !pageCount}>
+              {tableBusy ? '分析中…' : '表格 → CSV'}
+            </button>
           </div>
+          {tableInfo && <p className="muted small">{tableInfo}</p>}
 
           {showSettings && (
             <div className="ocr-settings">

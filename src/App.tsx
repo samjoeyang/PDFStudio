@@ -3,6 +3,7 @@ import type { DragEvent, MouseEvent } from 'react';
 import { buildPdf, getPageCount } from './lib/pdf';
 import { clearThumbCache } from './lib/thumb';
 import { onOpenFiles, readFileBytes, savePdf } from './lib/platform';
+import { decryptBytes, encryptBytes, encryptionError, isEncrypted } from './lib/encryption';
 import { useHistory } from './lib/history';
 import { applyAnnotations, rasterizePdf } from './lib/raster';
 import type { PageLayers } from './lib/raster';
@@ -16,6 +17,8 @@ import AnnotationEditor from './components/AnnotationEditor';
 import OcrPanel from './components/OcrPanel';
 import IdCardPanel from './components/IdCardPanel';
 import WatermarkPanel from './components/WatermarkPanel';
+import FormPanel from './components/FormPanel';
+import PasswordDialog from './components/PasswordDialog';
 import './styles.css';
 
 let seq = 0;
@@ -47,6 +50,15 @@ export default function App() {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [watermark, setWatermark] = useState<WatermarkSettings>(DEFAULT_WATERMARK);
   const [watermarkOpen, setWatermarkOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [pendingEncrypted, setPendingEncrypted] = useState<{ name: string; bytes: Uint8Array }[]>([]);
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [encryptEnabled, setEncryptEnabled] = useState(false);
+  const [encryptPassword, setEncryptPassword] = useState('');
+  const [allowPrint, setAllowPrint] = useState(true);
+  const [allowCopy, setAllowCopy] = useState(true);
+  const [allowModify, setAllowModify] = useState(true);
 
   const pdfInput = useRef<HTMLInputElement>(null);
   const dragId = useRef<string | null>(null);
@@ -89,6 +101,15 @@ export default function App() {
     return count;
   }, [commit]);
 
+  /** 加密文件先暂存，等用户输入密码后再加入工作区 */
+  const addPdfBytes = useCallback(async (name: string, bytes: Uint8Array) => {
+    if (await isEncrypted(bytes)) {
+      setPendingEncrypted((prev) => [...prev, { name, bytes }]);
+      return { encrypted: true, count: 0 };
+    }
+    return { encrypted: false, count: await appendPdf(name, bytes) };
+  }, [appendPdf]);
+
   const handlePdfFiles = useCallback(async (files: File[]) => {
     const pdfs = files.filter((f) => f.name.toLowerCase().endsWith('.pdf'));
     if (!pdfs.length) { notify('请选择 PDF 文件', 'err'); return; }
@@ -96,13 +117,17 @@ export default function App() {
     setStatus('正在读取 PDF…');
     try {
       let total = 0;
+      let locked = 0;
       for (const f of pdfs) {
-        total += await appendPdf(f.name, new Uint8Array(await f.arrayBuffer()));
+        const r = await addPdfBytes(f.name, new Uint8Array(await f.arrayBuffer()));
+        total += r.count;
+        if (r.encrypted) locked++;
       }
-      notify(`已加入 ${pdfs.length} 个文档、${total} 页`);
+      if (locked) notify(`${locked} 个文件已加密，请输入密码`);
+      else notify(`已加入 ${pdfs.length} 个文档、${total} 页`);
     } catch (e) { notify(`打开失败：${errText(e)}`, 'err'); }
     finally { setBusy(false); }
-  }, [appendPdf, notify]);
+  }, [addPdfBytes, notify]);
 
   const handleDropFiles = useCallback(async (files: File[]) => {
     const pdfs = files.filter((f) => f.name.toLowerCase().endsWith('.pdf'));
@@ -116,12 +141,49 @@ export default function App() {
       for (const p of paths) {
         try {
           const name = p.split(/[\\/]/).pop() || 'document.pdf';
-          await appendPdf(name, await readFileBytes(p));
+          await addPdfBytes(name, await readFileBytes(p));
         } catch (e) { notify(`打开失败：${errText(e)}`, 'err'); }
       }
       setBusy(false);
     })();
-  }), [appendPdf, notify]);
+  }), [addPdfBytes, notify]);
+
+  const submitPassword = useCallback(async (password: string) => {
+    setPasswordBusy(true);
+    setPasswordError('');
+    let firstError = '';
+    let added = 0;
+    const remaining: { name: string; bytes: Uint8Array }[] = [];
+    for (const item of pendingEncrypted) {
+      try {
+        const plain = await decryptBytes(item.bytes, password);
+        added += await appendPdf(item.name, plain);
+      } catch (e) {
+        remaining.push(item);
+        if (!firstError) firstError = encryptionError(e);
+      }
+    }
+    setPendingEncrypted(remaining);
+    setPasswordBusy(false);
+    if (firstError) setPasswordError(firstError);
+    if (!remaining.length) notify(`已解密加入 ${added} 页`);
+    else if (added) notify(`已加入 ${added} 页，其余文件密码不同`, 'err');
+  }, [pendingEncrypted, appendPdf, notify]);
+
+  const cancelPassword = useCallback(() => {
+    setPendingEncrypted([]);
+    setPasswordError('');
+    notify('已跳过加密文件', 'err');
+  }, [notify]);
+
+  const applyForm = useCallback((docId: string, bytes: Uint8Array) => {
+    commit((prev) => ({
+      ...prev,
+      docs: prev.docs.map((d) => (d.id === docId ? { ...d, bytes } : d)),
+    }));
+    clearThumbCache(docId);
+    setFormOpen(false);
+  }, [commit]);
 
   const onSelect = useCallback((id: string, e: MouseEvent) => {
     setSelected((prev) => {
@@ -304,12 +366,22 @@ export default function App() {
     setStatus('正在生成 PDF…');
     try {
       const { bytes, count } = await buildBase(scope);
+      let out = bytes;
+      if (encryptEnabled) {
+        if (!encryptPassword) throw new Error('请填写导出密码');
+        setStatus('正在加密…');
+        out = await encryptBytes(bytes, {
+          password: encryptPassword,
+          permissions: { printing: allowPrint, copying: allowCopy, modifying: allowModify },
+        });
+      }
       const name = scope === 'all' ? 'PDF Studio-合并.pdf' : 'PDF Studio-选页.pdf';
-      const ok = await savePdf(name, bytes);
-      notify(ok ? `已导出 ${count} 页 · ${(bytes.length / 1024).toFixed(0)} KB` : '已取消保存', ok ? 'ok' : 'err');
+      const ok = await savePdf(name, out);
+      const tail = encryptEnabled ? ' · 已加密' : '';
+      notify(ok ? `已导出 ${count} 页 · ${(out.length / 1024).toFixed(0)} KB${tail}` : '已取消保存', ok ? 'ok' : 'err');
     } catch (e) { notify(`导出失败：${errText(e)}`, 'err'); }
     finally { setBusy(false); }
-  }, [buildBase, notify]);
+  }, [buildBase, notify, encryptEnabled, encryptPassword, allowPrint, allowCopy, allowModify]);
 
   const exportRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -381,6 +453,7 @@ export default function App() {
             水印{watermark.enabled ? ' · 已启用' : ''}
           </button>
           <button className="btn" onClick={() => void openOcr()} disabled={busy || !pages.length}>文字 / OCR</button>
+          <button className="btn" onClick={() => setFormOpen(true)} disabled={busy || !docs.length}>表单填写</button>
           <span className="divider" />
           <div className="dropdown" ref={exportRef}>
             <button
@@ -532,6 +605,25 @@ export default function App() {
                 </label>
               </div>
             )}
+            <label className="check">
+              <input type="checkbox" checked={encryptEnabled}
+                onChange={(e) => setEncryptEnabled(e.target.checked)} />
+              <span><strong>导出加密</strong><small>AES-256 打开密码，本机完成</small></span>
+            </label>
+            {encryptEnabled && (
+              <div className="encrypt-box">
+                <label>打开密码
+                  <input type="password" value={encryptPassword}
+                    onChange={(e) => setEncryptPassword(e.target.value)} placeholder="导出时需输入" />
+                </label>
+                <label className="checkline"><input type="checkbox" checked={allowPrint}
+                  onChange={(e) => setAllowPrint(e.target.checked)} />允许打印</label>
+                <label className="checkline"><input type="checkbox" checked={allowCopy}
+                  onChange={(e) => setAllowCopy(e.target.checked)} />允许复制文字</label>
+                <label className="checkline"><input type="checkbox" checked={allowModify}
+                  onChange={(e) => setAllowModify(e.target.checked)} />允许修改</label>
+              </div>
+            )}
           </div>
 
           <div className="panel-section tips">
@@ -592,6 +684,23 @@ export default function App() {
           order={quickViewOrder}
           onClose={() => setQuickViewId(null)}
           onOpenEditor={(id) => { setQuickViewId(null); setEditorPageId(id); }}
+        />
+      )}
+      {formOpen && (
+        <FormPanel
+          docs={docs}
+          onApply={applyForm}
+          onClose={() => setFormOpen(false)}
+          notify={notify}
+        />
+      )}
+      {pendingEncrypted.length > 0 && (
+        <PasswordDialog
+          fileName={pendingEncrypted.map((p) => p.name).join('、')}
+          busy={passwordBusy}
+          error={passwordError}
+          onSubmit={(pw) => void submitPassword(pw)}
+          onCancel={cancelPassword}
         />
       )}
     </div>
