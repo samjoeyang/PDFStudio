@@ -68,6 +68,35 @@
     } catch (e) { /* 不支持则保持基础识别结果 */ }
   }
 
+  // GitHub 资产加速代理（与 scripts/gen-latest.mjs 保持一致）。
+  // latest.json 里的 url 已是代理地址；originUrl 保留直连原链，代理不可用时回退。
+  var PROBE_TIMEOUT = 8000;
+
+  // 给下载链接挂上「代理优先、失败回退直连」能力。
+  // 做法：点击时先对代理地址发一次 HEAD 探测（代理支持 HEAD 且 CORS 为 *），
+  // 探测通过再跳转；超时或报错则直接跳直连原链。
+  function attachSmartLink(el, proxiedUrl, originUrl) {
+    if (!proxiedUrl) return;
+    el.setAttribute('href', proxiedUrl);
+    if (!originUrl || originUrl === proxiedUrl) return;
+    el.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, PROBE_TIMEOUT);
+      fetch(proxiedUrl, {
+        method: 'HEAD',
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (r) {
+        clearTimeout(timer);
+        window.location.href = r.ok || r.type === 'opaque' ? proxiedUrl : originUrl;
+      }).catch(function () {
+        clearTimeout(timer);
+        window.location.href = originUrl;
+      });
+    });
+  }
+
   function render(data) {
     if (!data || !data.version) {
       showFallback();
@@ -90,7 +119,7 @@
       var alt = card.querySelector('[data-role="alt"]');
       if (info && info.url) {
         hasAny = true;
-        primary.setAttribute('href', info.url);
+        attachSmartLink(primary, info.url, info.originUrl);
         primary.classList.remove('is-disabled');
         primary.textContent = '下载 ' + (primary.textContent.match(/\.\w+$/) || ['.dmg'])[0];
         if (info.size) {
@@ -98,7 +127,7 @@
           if (meta && !/·/.test(meta.textContent)) meta.textContent += ' · ' + fmtSize(info.size);
         }
         if (info.altUrl && info.altLabel) {
-          alt.setAttribute('href', info.altUrl);
+          attachSmartLink(alt, info.altUrl, info.originAltUrl);
           alt.textContent = info.altLabel;
         } else {
           alt.removeAttribute('href');
