@@ -1,8 +1,19 @@
 // 读取指定 Release 的资产，生成 docs/latest.json（官网下载区消费的版本快照）。
 // 用法: node scripts/gen-latest.mjs <tag>  例: node scripts/gen-latest.mjs v0.1.0
 // 依赖环境变量 GITHUB_REPOSITORY 与 GH_TOKEN（GitHub Actions 中自动提供）。
+//
+// 下载链接一律经 GitHub 加速代理 https://ghp.0net.in/ 转发：
+//   原: https://github.com/<repo>/releases/download/<tag>/<file>
+//   新: https://ghp.0net.in/https://github.com/<repo>/releases/download/<tag>/<file>
+// 实测代理对 release 资产返回与直连 byte-identical 的内容，且支持 Range 断点续传。
+// 同时保留 originUrl（直连原链），供代理不可用时由前端回退。
 import { execSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+
+// GitHub 资产加速代理前缀。留空即可退回直连（如需临时排查代理故障）。
+const GH_PROXY = process.env.GH_PROXY_BASE ?? 'https://ghp.0net.in/';
+
+const withProxy = (url) => (GH_PROXY && url.startsWith('https://') ? GH_PROXY + url : url);
 
 const tag = process.argv[2];
 if (!tag) {
@@ -62,9 +73,11 @@ for (const [plat, cfg] of Object.entries(map)) {
   const primary = pick(cfg.primary) || found[0];
   const alt = pick(cfg.alt);
   out.assets[plat] = {
-    url: primary.browser_download_url,
+    url: withProxy(primary.browser_download_url),
+    originUrl: primary.browser_download_url,
     size: primary.size,
-    altUrl: alt ? alt.browser_download_url : null,
+    altUrl: alt ? withProxy(alt.browser_download_url) : null,
+    originAltUrl: alt ? alt.browser_download_url : null,
     altLabel: alt ? altLabel(alt.name) : '',
   };
 }
