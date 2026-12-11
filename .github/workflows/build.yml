@@ -95,7 +95,30 @@ jobs:
         shell: bash
         run: node scripts/set-version.mjs "${{ needs.meta.outputs.version }}"
 
+      # macOS 必须对整个 .app bundle 签名：只签内部二进制会缺少
+      # Contents/_CodeSignature/CodeResources，macOS 判定应用“已损坏”而无法打开。
+      # 这里用 ad-hoc 身份（-）保证 bundle 自洽；正式分发仍需 Developer ID + 公证。
+      - name: 构建 macOS app (Tauri)
+        if: matrix.platform == 'macos-latest'
+        run: npm run tauri build -- --target ${{ matrix.target }} --bundles app
+
+      - name: ad-hoc 签名 .app bundle
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          APP=$(find "src-tauri/target/${{ matrix.target }}/release/bundle/macos" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$APP" || { echo "未找到 .app bundle"; exit 1; }
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          test -f "$APP/Contents/_CodeSignature/CodeResources" || { echo "签名资源缺失"; exit 1; }
+          echo "已签名: $APP"
+
+      - name: 生成 macOS dmg (Tauri)
+        if: matrix.platform == 'macos-latest'
+        run: npm run tauri bundle -- --target ${{ matrix.target }} --bundles dmg
+
       - name: 构建安装包 (Tauri)
+        if: matrix.platform != 'macos-latest'
         run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
       - name: 重命名产物
@@ -129,6 +152,7 @@ jobs:
           files: dist/**/*
           draft: false
           prerelease: false
+          overwrite_files: true
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
