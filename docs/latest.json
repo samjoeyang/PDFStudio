@@ -2,12 +2,12 @@
   "version": "0.1.3",
   "tag": "v0.1.3",
   "publishedAt": "2026-12-07T07:58:10Z",
-  "notes": "## v0.1.3 更新\n\n- **AcroForm 表单填写**：识别 PDF 内嵌字段，支持文本 / 复选框 / 单选 / 下拉按名称填值，中文字体离线嵌入，可一键固化字段防篡改。\n- **导出加密**：AES-256 打开密码与打印 / 复制 / 修改权限控制；加密 PDF 可凭密码在本机打开编辑。\n- **表格提取 CSV**：从文本层按坐标识别规则表格并导出，扫描件需先生成可搜索 PDF。\n- 兼容提醒：macOS 12 Monterey 请使用 v0.1.2 或更新版本。\n\n**Full Changelog**: https://github.com/samjoeyang/PDFStudio/compare/v0.1.2...v0.1.3\n\n**Full Changelog**: https://github.com/samjoeyang/PDFStudio/compare/v0.1.2...v0.1.3",
+  "notes": "## v0.1.3 更新\n\n- **AcroForm 表单填写**：识别 PDF 内嵌字段，支持文本 / 复选框 / 单选 / 下拉按名称填值，中文字体离线嵌入，可一键固化字段防篡改。\n- **导出加密**：AES-256 打开密码与打印 / 复制 / 修改权限控制；加密 PDF 可凭密码在本机打开编辑。\n- **表格提取 CSV**：从文本层按坐标识别规则表格并导出，扫描件需先生成可搜索 PDF。\n- 兼容提醒：macOS 12 Monterey 请使用 v0.1.2 或更新版本。\n\n**Full Changelog**: https://github.com/samjoeyang/PDFStudio/compare/v0.1.2...v0.1.3\n\n**Full Changelog**: https://github.com/samjoeyang/PDFStudio/compare/v0.1.2...v0.1.3\n\n**Full Changelog**: https://github.com/samjoeyang/PDFStudio/compare/v0.1.2...v0.1.3",
   "assets": {
     "macos-apple": {
       "url": "https://ghp.0net.in/https://github.com/samjoeyang/PDFStudio/releases/download/v0.1.3/PDFStudio-0.1.3-macos-apple.dmg",
       "originUrl": "https://github.com/samjoeyang/PDFStudio/releases/download/v0.1.3/PDFStudio-0.1.3-macos-apple.dmg",
-      "size": 47852866,
+      "size": 48875283,
       "altUrl": null,
       "originAltUrl": null,
       "altLabel": ""
@@ -15,7 +15,7 @@
     "macos-intel": {
       "url": "https://ghp.0net.in/https://github.com/samjoeyang/PDFStudio/releases/download/v0.1.3/PDFStudio-0.1.3-macos-intel.dmg",
       "originUrl": "https://github.com/samjoeyang/PDFStudio/releases/download/v0.1.3/PDFStudio-0.1.3-macos-intel.dmg",
-      "size": 47580317,
+      "size": 49385124,
       "altUrl": null,
       "originAltUrl": null,
       "altLabel": ""
