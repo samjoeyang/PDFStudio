@@ -95,31 +95,33 @@ jobs:
         shell: bash
         run: node scripts/set-version.mjs "${{ needs.meta.outputs.version }}"
 
+      - name: 构建安装包 (Tauri)
+        run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
       # macOS 必须对整个 .app bundle 签名：只签内部二进制会缺少
       # Contents/_CodeSignature/CodeResources，macOS 判定应用“已损坏”而无法打开。
-      # 这里用 ad-hoc 身份（-）保证 bundle 自洽；正式分发仍需 Developer ID + 公证。
-      - name: 构建 macOS app (Tauri)
-        if: matrix.platform == 'macos-latest'
-        run: npm run tauri build -- --target ${{ matrix.target }} --bundles app
-
-      - name: ad-hoc 签名 .app bundle
+      # Tauri 生成 dmg 时会重建 .app 并覆盖签名，所以签名放在 dmg 完成之后：
+      # 解包 dmg → ad-hoc 签 .app → 重新打包 dmg。正式分发仍需 Developer ID + 公证。
+      - name: 修复 macOS dmg 内应用签名
         if: matrix.platform == 'macos-latest'
         shell: bash
         run: |
-          APP=$(find "src-tauri/target/${{ matrix.target }}/release/bundle/macos" -maxdepth 1 -name '*.app' -print -quit)
-          test -n "$APP" || { echo "未找到 .app bundle"; exit 1; }
+          set -e
+          DMG=$(find "src-tauri/target/${{ matrix.target }}/release/bundle/dmg" -maxdepth 1 -name '*.dmg' -print -quit)
+          test -n "$DMG" || { echo "未找到 dmg"; exit 1; }
+          STAGE=$(mktemp -d)
+          MP=$(mktemp -d)
+          hdiutil attach "$DMG" -nobrowse -noautoopen -mountpoint "$MP" >/dev/null
+          cp -a "$MP"/. "$STAGE"/
+          hdiutil detach "$MP" >/dev/null
+          APP=$(find "$STAGE" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$APP" || { echo "未找到 app"; exit 1; }
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict "$APP"
-          test -f "$APP/Contents/_CodeSignature/CodeResources" || { echo "签名资源缺失"; exit 1; }
-          echo "已签名: $APP"
-
-      - name: 生成 macOS dmg (Tauri)
-        if: matrix.platform == 'macos-latest'
-        run: npm run tauri bundle -- --target ${{ matrix.target }} --bundles dmg
-
-      - name: 构建安装包 (Tauri)
-        if: matrix.platform != 'macos-latest'
-        run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          test -f "$APP/Contents/_CodeSignature/CodeResources" || { echo "CodeResources 缺失"; exit 1; }
+          hdiutil create -volname "PDF Studio" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+          rm -rf "$STAGE" "$MP"
+          echo "已修复 dmg 内应用签名: $DMG"
 
       - name: 重命名产物
         shell: bash
